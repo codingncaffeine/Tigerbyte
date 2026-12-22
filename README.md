@@ -26,6 +26,13 @@ Requires a C99 compiler.
 Produces `tigerbyte_libretro.dll` / `tigerbyte_libretro.so`; load it as a core
 in your libretro frontend.
 
+## Test programs
+
+`make asm` builds `bin/tbasm`, a small assembler for the SM8521 that is used to
+write test programs for the core. `make asmtest` checks it against
+`tools/tbasm_forms.asm`, which lists every instruction form with the bytes it
+should produce.
+
 ## System files
 
 Booting requires the console's original system ROM image(s), which are not

@@ -102,7 +102,18 @@ audiocap: $(ACAP)
 $(ACAP): tools/audio_capture.c src/cpu/sm8521.c src/sys/gcbus.c src/sys/ppu.c src/sys/sound.c src/sys/gcsystem.c
 	$(CC) $(TOOLCFLAGS) -o $@ $^
 
-clean:
-	$(RM) $(OBJECTS) $(TARGET) $(SPIKE) $(RUN) $(BOOT) $(REND) $(FRAME) $(CYCT) $(ACAP)
+# --- assembler for test programs (built into bin/) ---
+ASM := bin/tbasm$(EXE)
+asm: $(ASM)
+$(ASM): tools/tbasm.c
+	@mkdir -p bin
+	$(CC) $(TOOLCFLAGS) -o $@ $<
 
-.PHONY: all clean spike cpurun bootrun render framerun cycletest audiocap
+# Every line of tbasm_forms.asm carries the bytes it must assemble to.
+asmtest: $(ASM)
+	./$(ASM) -t tools/tbasm_forms.asm
+
+clean:
+	$(RM) $(OBJECTS) $(TARGET) $(SPIKE) $(RUN) $(BOOT) $(REND) $(FRAME) $(CYCT) $(ACAP) $(ASM)
+
+.PHONY: all clean spike cpurun bootrun render framerun cycletest audiocap asm asmtest
