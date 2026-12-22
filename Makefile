@@ -113,7 +113,16 @@ $(ASM): tools/tbasm.c
 asmtest: $(ASM)
 	./$(ASM) -t tools/tbasm_forms.asm
 
-clean:
-	$(RM) $(OBJECTS) $(TARGET) $(SPIKE) $(RUN) $(BOOT) $(REND) $(FRAME) $(CYCT) $(ACAP) $(ASM)
+# A test program runs on the bare CPU core; its source states the memory it must leave.
+PROG := bin/prog_test$(EXE)
+$(PROG): tools/prog_test.c src/cpu/sm8521.c $(HDRS)
+	@mkdir -p bin
+	$(CC) $(TOOLCFLAGS) -o $@ tools/prog_test.c src/cpu/sm8521.c
+cputest: $(ASM) $(PROG)
+	./$(ASM) -o bin/addr_modes.bin tools/addr_modes.asm
+	./$(PROG) bin/addr_modes.bin tools/addr_modes.asm
 
-.PHONY: all clean spike cpurun bootrun render framerun cycletest audiocap asm asmtest
+clean:
+	$(RM) $(OBJECTS) $(TARGET) $(SPIKE) $(RUN) $(BOOT) $(REND) $(FRAME) $(CYCT) $(ACAP) $(ASM) $(PROG) bin/addr_modes.bin
+
+.PHONY: all clean spike cpurun bootrun render framerun cycletest audiocap asm asmtest cputest

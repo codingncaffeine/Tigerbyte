@@ -31,7 +31,9 @@ in your libretro frontend.
 `make asm` builds `bin/tbasm`, a small assembler for the SM8521 that is used to
 write test programs for the core. `make asmtest` checks it against
 `tools/tbasm_forms.asm`, which lists every instruction form with the bytes it
-should produce.
+should produce. `make cputest` assembles `tools/addr_modes.asm`, runs it on the
+CPU core alone, and checks the memory it leaves against the values stated in
+the source.
 
 ## System files
 

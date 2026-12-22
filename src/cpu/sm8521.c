@@ -261,14 +261,20 @@ static int cond(sm8521_t *c, uint8_t cc)
 }
 
 /* ---- register-indirect operand pointers (byte/word pointer regs) ---- */
+/* The datasheet's addressing-mode table: @r, (r)+, -(r) and n(r) reach memory
+   0000h-00FFh, so the indexed sum stays in that page; the mode with no register
+   is the direct special page, FF00h-FFFFh. -(r) steps the register before the
+   access and (r)+ after it. */
 static uint16_t arg_rmb(sm8521_t *c, uint8_t *dst)   /* 8-bit pointer register */
 {
    uint8_t m = fb(c); uint16_t s;
-   switch (m & 0xC0) {                                   /* am: 0=@r 1=(r)+ 2=@w 3=w(r) 4=-(r) */
+   switch (m & 0xC0) {                                   /* am: 0=@r 1=(r)+ 2=FFnn 3=n(r) 4=-(r) */
    case 0x00: c->am = 0; s = rb(c, m & 7); break;
    case 0x40: c->am = 1; s = rb(c, m & 7); wb(c, m & 7, (uint8_t)(s + 1)); break;
-   case 0x80: { uint8_t i = fb(c); s = i; if (m & 7) { c->am = 3; s = (uint16_t)(i + rb(c, m & 7)); } else c->am = 2; } break;
-   default:   c->am = 4; s = rb(c, m & 7); wb(c, m & 7, (uint8_t)(s - 1)); break;
+   case 0x80: { uint8_t i = fb(c);
+                if (m & 7) { c->am = 3; s = (uint8_t)(i + rb(c, m & 7)); }
+                else       { c->am = 2; s = (uint16_t)(0xFF00 | i); } } break;
+   default:   c->am = 4; s = (uint8_t)(rb(c, m & 7) - 1); wb(c, m & 7, (uint8_t)s); break;
    }
    *dst = (m >> 3) & 7;
    return s;
@@ -436,7 +442,7 @@ static const uint8_t SM_CYCLES[256] = {
 };
 
 /* Per-addressing-mode cycle costs for the memory ALU/MOV opcodes, indexed by the
-   mode arg_rmb/arg_rmw resolved into c->am (0=@r 1=(r)+ 2=@w 3=w(r) 4=-(r)). */
+   mode arg_rmb/arg_rmw resolved into c->am (0=@r 1=(r)+ 2=direct 3=n(r) 4=-(r)). */
 static const uint8_t CYC_RMB_ALU[5]  = {  7,  8, 10,  8,  9 };  /* 0x20-0x27 */
 static const uint8_t CYC_RMB_LD[5]   = {  6,  7, 10,  7,  8 };  /* 0x28 MOV load  */
 static const uint8_t CYC_RMB_ST[5]   = {  8,  8, 10,  9,  9 };  /* 0x29 MOV store */
@@ -534,7 +540,7 @@ int sm8521_step(sm8521_t *c)
       }
    } else if (op == 0x1C || op == 0x1D) {  /* bclr/bset riB (indexed bit) */
       m = fb(c); uint8_t bit = (uint8_t)(1 << (m & 7)); uint8_t disp = fb(c);
-      uint16_t addr = (m & 0x38) ? (uint16_t)(disp + rb(c, (m >> 3) & 7)) : (uint16_t)(0xFF00 + disp);
+      uint16_t addr = (m & 0x38) ? (uint8_t)(disp + rb(c, (m >> 3) & 7)) : (uint16_t)(0xFF00 + disp);
       uint8_t v = rb(c, addr);
       wb(c, addr, (uint8_t)(op == 0x1C ? (v & ~bit) : (v | bit)));
    } else if (op == 0x1E) { uint8_t r = fb(c); push16(c, rw(c, r)); }   /* pushw */
@@ -544,7 +550,7 @@ int sm8521_step(sm8521_t *c)
      else if (op == 0x29) { ptr = arg_rmb(c, &dst); cyc = CYC_RMB_ST[c->am]; wb(c, ptr, rb(c, dst)); }   /* mov mbr (store) */
      else if (op == 0x2A || op == 0x2B) {   /* bbc/bbs direct-page bit, relative */
       m = fb(c); uint8_t bit = (uint8_t)(1 << (m & 7)); uint8_t disp = fb(c);
-      uint16_t addr = (m & 0x38) ? (uint16_t)(disp + rb(c, (m >> 3) & 7)) : (uint16_t)(0xFF00 + disp);
+      uint16_t addr = (m & 0x38) ? (uint8_t)(disp + rb(c, (m >> 3) & 7)) : (uint16_t)(0xFF00 + disp);
       int8_t off = (int8_t)fb(c); int set = (rb(c, addr) & bit) != 0;
       cyc = 10;
       if (op == 0x2A ? !set : set) { c->pc = (uint16_t)(c->pc + off); cyc = (m & 0x38) ? 14 : 16; }
@@ -578,15 +584,10 @@ int sm8521_step(sm8521_t *c)
      else if (op == 0x4F) { a1 = fb(c); a2 = fb(c); { uint8_t bit = (uint8_t)(a1 & 7); uint8_t s1 = (uint8_t)(rb(c, a2) & (1 << bit)); uint8_t s2 = (uint8_t)(((c->ps1 & FB) >> 1) << bit); switch (a1 & 0xC0) { case 0x00: c->ps1 &= (uint8_t)~(FZ | FV); if (s1 == s2) c->ps1 |= FZ; break; case 0x40: c->ps1 &= (uint8_t)~(FZ | FV | FB); c->ps1 |= (s1 & s2) ? FB : FZ; break; case 0x80: c->ps1 &= (uint8_t)~(FZ | FV | FB); c->ps1 |= (s1 | s2) ? FB : FZ; break; default: c->ps1 &= (uint8_t)~(FZ | FV | FB); c->ps1 |= (s1 ^ s2) ? FB : FZ; break; } } } /* bcmp/band/bor/bxor */
      else if (op >= 0x50 && op <= 0x57) { a1 = fb(c); a2 = fb(c); alu8(c, op & 7, a2, a1); } /* ALU iR (imm,Raddr) */
      else if (op == 0x58) { a1 = fb(c); a2 = fb(c); wb(c, a2, a1); }          /* mov iR */
-     else if (op == 0x5A || op == 0x5B) {            /* cmp/mov (rr-indirect),#imm  (MAME #7451) */
-        m = fb(c); uint16_t pair = B2W[m & 7], addr = 0; uint8_t imm = 0;
-        switch (m & 0xC0) {
-        case 0x00: addr = rw(c, pair); imm = fb(c); break;                                       /* @rr     */
-        case 0x40: addr = rw(c, pair); ww(c, pair, (uint16_t)(addr + 1)); imm = fb(c); break;     /* (rr)+   */
-        case 0x80: { uint8_t d = fb(c); addr = (uint16_t)(rw(c, pair) + d); imm = fb(c); } break; /* rr+disp */
-        default:   addr = (uint16_t)(rw(c, pair) - 1); ww(c, pair, addr); imm = fb(c); break;     /* -(rr)   */
-        }
-        if (op == 0x5A) sub8(c, rb(c, addr), imm, 0, 0); else wb(c, addr, imm);
+     else if (op == 0x5A || op == 0x5B) {            /* cmp/mov through an 8-bit register or the special page, #imm */
+        uint8_t imm;
+        ptr = arg_rmb(c, &dst); imm = fb(c);
+        if (op == 0x5A) sub8(c, rb(c, ptr), imm, 0, 0); else wb(c, ptr, imm);
      }
      else if (op == 0x5C) { a1 = fb(c); a2 = fb(c); c->ps1 &= (uint8_t)~(FZ | FV); { uint8_t dv = rb(c, (uint16_t)(a1 + 1)); if (dv) { uint16_t num = rw(c, a2); uint16_t q = (uint16_t)(num / dv); wb(c, a1, (uint8_t)(num % dv)); ww(c, a2, q); if (q == 0) c->ps1 |= FZ; } else c->ps1 |= FV; } } /* div RR */
      else if (op == 0x5D) { a1 = fb(c); a2 = fb(c); c->ps1 &= (uint8_t)~(FZ | FV); if (a1) { uint16_t q = (uint16_t)(rw(c, a2) / a1); ww(c, a2, q); if (q == 0) c->ps1 |= FZ; } else c->ps1 |= FV; } /* div iR */

@@ -182,10 +182,16 @@ int sm8521_disasm(char *out, size_t outsz, uint16_t pc,
    case AM_bid: /* BBC/BBS direct-page bit, relative */
       ea = fetch(ctx,pos++); ea2 = fetch(ctx,pos++); off = (int8_t)fetch(ctx,pos++);
       EMIT("$%04X,#%u,$%04X", (uint16_t)(0xFF00+ea2), ea&7, (uint16_t)(pos+off)); break;
-   case AM_5A: case AM_5B: /* see MAME issue #7451: indexed sub-mode adds a byte */
+   case AM_5A: case AM_5B: /* through an 8-bit register; the indexed and special-page forms add a byte */
       ea = fetch(ctx,pos++); ea2 = fetch(ctx,pos++);
-      if ((ea&0xC0)==0x80) { sub = fetch(ctx,pos++); EMIT("(rr%u+%02X),$%02X", ea&7, ea2, sub); }
-      else                   EMIT("(rr%u),$%02X", ea&7, ea2);
+      if ((ea&0xC0)==0x80) {
+         sub = fetch(ctx,pos++);
+         if (ea&7) EMIT("$%02X(r%u),#$%02X", ea2, ea&7, sub);
+         else      EMIT("$FF%02X,#$%02X", ea2, sub);
+      }
+      else if ((ea&0xC0)==0x40) EMIT("(r%u)+,#$%02X", ea&7, ea2);
+      else if ((ea&0xC0)==0xC0) EMIT("-(r%u),#$%02X", ea&7, ea2);
+      else                      EMIT("@r%u,#$%02X", ea&7, ea2);
       break;
 
    case AM_1A: sub = fetch(ctx,pos++); EMIT("%-6s@r%u", SUB_1A[sub&7], (sub>>3)&7); break;
