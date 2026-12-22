@@ -6,6 +6,9 @@
 *.tgc
 *.zip
 
+# Datasheets and other reference documents — not ours to distribute.
+*.pdf
+
 # Build artifacts.
 *.dll
 *.so
