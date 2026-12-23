@@ -12,9 +12,9 @@ your finger maps directly to the stylus.
 
 ## Status
 
-Early development, built from the hardware up. Not yet playable — see the
-roadmap. The CPU core comes first, validated in isolation before anything is
-wired together.
+Work in progress. The console's menu and the cartridge games tested so far
+start and play. Accuracy work continues, mostly on sound and timing. Save
+states are not supported yet.
 
 ## Building
 
