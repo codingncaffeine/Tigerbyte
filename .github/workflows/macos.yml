@@ -1,0 +1,32 @@
+name: macOS cores
+
+# Run by hand: builds the macOS cores and keeps the zips as artifacts of the run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS cores (arm64, x86_64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build both
+        run: |
+          for arch in arm64 x86_64; do
+            make clean
+            make -j 3 platform=osx ARCH=$arch
+            strip -x tigerbyte_libretro.dylib
+            lipo -info tigerbyte_libretro.dylib
+            nm -gU tigerbyte_libretro.dylib | grep -E ' _retro_run$'
+            mkdir pkg-$arch && cp tigerbyte_libretro.dylib LICENSE pkg-$arch/
+            (cd pkg-$arch && zip -q -9 ../tigerbyte_libretro-macos-$arch.zip tigerbyte_libretro.dylib LICENSE)
+          done
+      - name: Load the arm64 core
+        run: python3 -c "import ctypes; c = ctypes.CDLL('./pkg-arm64/tigerbyte_libretro.dylib'); assert c.retro_api_version() == 1"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: cores-macos
+          path: tigerbyte_libretro-macos-*.zip

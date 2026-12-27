@@ -3,6 +3,7 @@
 # PC build (this is the primary dev/test target for now):
 #   Windows (MSYS2 mingw64):  mingw32-make
 #   Linux:                    make platform=unix
+#   macOS:                    make platform=osx
 #
 # Android / other targets are wired in later phases (see local-notes/roadmap.md).
 
@@ -33,6 +34,8 @@ $(OBJECTS): $(HDRS)
 # ---- platform selection ----
 ifeq ($(OS),Windows_NT)
    platform ?= win
+else ifeq ($(shell uname -s),Darwin)
+   platform ?= osx
 else
    platform ?= unix
 endif
@@ -46,8 +49,16 @@ else ifeq ($(platform),unix)
    CFLAGS  += -fPIC
    LDFLAGS += -fPIC -Wl,--no-undefined -s
    EXE     :=
+else ifeq ($(platform),osx)
+   # ARCH: arm64 or x86_64; empty builds for the Mac it runs on.
+   ARCH    ?=
+   OSXFLAGS := $(if $(ARCH),-arch $(ARCH)) -mmacosx-version-min=11.0
+   TARGET  := $(TARGET_NAME)_libretro.dylib
+   CFLAGS  += -fPIC $(OSXFLAGS)
+   LDFLAGS := -dynamiclib $(OSXFLAGS)
+   EXE     :=
 else
-   $(error Unknown platform '$(platform)' - supported: win, unix)
+   $(error Unknown platform '$(platform)' - supported: win, unix, osx)
 endif
 
 all: $(TARGET)

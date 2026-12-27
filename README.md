@@ -22,9 +22,11 @@ Requires a C99 compiler.
 
 - **Windows (MSYS2 mingw64):** `mingw32-make`
 - **Linux:** `make platform=unix`
+- **macOS:** `make platform=osx` (add `ARCH=arm64` or `ARCH=x86_64` to build for a
+  specific kind of Mac)
 
-Produces `tigerbyte_libretro.dll` / `tigerbyte_libretro.so`; load it as a core
-in your libretro frontend.
+Produces `tigerbyte_libretro.dll`, `tigerbyte_libretro.so` or
+`tigerbyte_libretro.dylib`; load it as a core in your libretro frontend.
 
 ## Test programs
 
